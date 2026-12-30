@@ -15,8 +15,6 @@ concurrency:
 
 jobs:
   deploy:
-    # The template itself is never deployed, only the repos made from it.
-    if: github.repository != 'irmahs-labs/template'
     runs-on: ubuntu-24.04
     steps:
       - name: Set up SSH
@@ -26,9 +24,7 @@ jobs:
           echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_ed25519
 
-      # /srv/<repo> must exist and belong to deploy (see README.md). A private
-      # repo needs a deploy key and a github-<repo> Host in deploy's ~/.ssh/config
-      # instead of the https clone (alma-housila shows how).
+      # /srv/sandbox must exist and belong to deploy (README.md).
       - name: Deploy on server
         run: |
           ssh deploy@${{ secrets.DEPLOY_HOST }} 'set -e

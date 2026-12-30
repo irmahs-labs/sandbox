@@ -65,8 +65,14 @@ The PostToolUse hook in `.claude/hooks/ultracite.sh` runs Ultracite and the type
 
 ## What this is
 
-What the app is, where it runs (`<name>.irmahs.dev`), and what it is built with.
+Irma's experiments, at sandbox.irmahs.dev: a static site that Caddy serves (`Caddyfile`, `Dockerfile`), with no server or database of its own. The repo is public; the site is for admins only (`import admins-only alma-housila` in irmahs-labs/proxy), and nothing on irmahs.dev links to it.
+
+Each experiment is a folder in `experiments/` (its README says how to add one), served at `/<folder>/`. `src/build.ts` copies each one's `site/` into `dist/` and writes the home page that lists them. A folder that isn't ready is skipped with a warning, so it never stops the others from deploying.
+
+- Compiled output (WebAssembly from Blood, for example) is committed in the experiment's `site/`: the deploy never runs an experimental compiler.
+- No API keys and no personal data. The proxy removes the visitor's cookies before a request reaches this app; don't ask for them back.
+- Node runs the build's TypeScript directly, so `src/` must stay erasable (`erasableSyntaxOnly`).
 
 ## Design
 
-Apps use Cute Matcha's app look (the _Apps_ section of Irma's Cute Matcha design system), in both of its themes, with colours from its role tokens. Say here which parts of the app follow it and how.
+The home page is plain on purpose: system fonts, light and dark from the browser. Experiments look however they like.
