@@ -1,24 +1,28 @@
-/// Tokkae's brain: what it needs, how it feels, what it learns and what it
-/// says. No clock, no storage and no drawing: the page passes the minutes in
+/// Tokkae's brain: what she needs, how she feels, how she grows up and what
+/// she says. No clock, no storage and no drawing: the page passes the minutes in
 /// and keeps the state (exports.blood is the door between the two).
 namespace pet
 
 /// A need that is fully met. Every need runs from 0 to this.
 pub const FULL: i32 = 10000
-/// Below this a need shows in its mood, and it says so.
+/// Below this a need shows in her mood, and she says so.
 pub const LOW: i32 = 3500
-/// Care only teaches it something when the need had dropped below this.
-pub const TEACHES: i32 = 7000
 /// The longest absence that counts, three days: it is never too late.
 pub const LONGEST_AWAY: u32 = 4320
-/// Taps in a short while before it has had enough.
+/// Taps in a short while before she has had enough.
 pub const TICKLISH: u32 = 5
-/// What one useful piece of care is worth, and what a new word costs.
-pub const CARE: u32 = 10
-pub const WORD_COST: u32 = 20
-pub const VERSION: u32 = 1
+/// The age, in minutes, at which each part of her life begins: out of the egg
+/// after ten minutes, out of the shell after a day, grown up after a week.
+pub const HATCHES: u32 = 10
+pub const LEAVES_SHELL: u32 = 1440
+pub const IS_YOUNG: u32 = 4320
+pub const IS_ADULT: u32 = 10080
+pub const OLDEST: u32 = 2000000000
+/// What `growth` says of a grown-up.
+pub const GROWN: u32 = 1000
+pub const VERSION: u32 = 2
 
-/// Everything there is to remember about it: ten 32-bit numbers in a row,
+/// Everything there is to remember about her: nine 32-bit numbers in a row,
 /// which is also how the page saves it.
 @repr(C)
 @derive(Copy, Eq, Show)
@@ -30,7 +34,6 @@ pub struct Pet {
     fun: i32
     clean: i32
     asleep: u32
-    xp: u32
     age: u32
     taps: u32
 }
@@ -44,7 +47,11 @@ pub enum Reaction { Happy, NoThanks, Sleeping, Grumpy, Tired }
 @derive(Copy, Eq, Show)
 pub enum Mood { Asleep, Hungry, Tired, Dirty, Bored, Happy, Fine }
 
-pub fn hatch(seed: u32) -> Pet {
+@derive(Copy, Eq, Show)
+pub enum Stage { Egg, Hatchling, Little, Young, Adult }
+
+/// A new egg.
+pub fn lay(seed: u32) -> Pet {
     Pet {
         version: VERSION,
         seed,
@@ -53,7 +60,6 @@ pub fn hatch(seed: u32) -> Pet {
         fun: 6000,
         clean: 9000,
         asleep: 0,
-        xp: 0,
         age: 0,
         taps: 0,
     }
@@ -67,11 +73,42 @@ fn is_need(n: i32) -> bool { n >= 0 && n <= FULL }
 
 /// Whether a saved pet can be trusted: the browser's storage can hold anything.
 pub fn is_sound(p: Pet) -> bool {
-    p.version == VERSION && p.asleep <= 1 && p.xp <= 1000000 && p.age <= 2000000000
+    p.version == VERSION && p.asleep <= 1 && p.age <= OLDEST
         && is_need(p.food) && is_need(p.energy) && is_need(p.fun) && is_need(p.clean)
 }
 
+pub fn stage(p: Pet) -> Stage {
+    if p.age < HATCHES { .Egg }
+    else if p.age < LEAVES_SHELL { .Hatchling }
+    else if p.age < IS_YOUNG { .Little }
+    else if p.age < IS_ADULT { .Young }
+    else { .Adult }
+}
+
+/// Minutes until the next part of her life; 0 once she is grown up.
+pub fn until_next(p: Pet) -> u32 {
+    match stage(p) {
+        .Egg => HATCHES - p.age,
+        .Hatchling => LEAVES_SHELL - p.age,
+        .Little => IS_YOUNG - p.age,
+        .Young => IS_ADULT - p.age,
+        .Adult => 0,
+    }
+}
+
+/// How far she has grown, little by little, from 0 as she hatches to GROWN.
+pub fn growth(p: Pet) -> u32 {
+    if p.age <= HATCHES { 0 }
+    else if p.age >= IS_ADULT { GROWN }
+    else { (p.age - HATCHES) * GROWN / (IS_ADULT - HATCHES) }
+}
+
 fn minute(mut p: Pet) {
+    // An egg needs nothing but time
+    if stage(p) == .Egg {
+        p.age += 1
+        return
+    }
     if p.asleep == 1 {
         p.food = within(p.food - 5)
         p.clean = within(p.clean - 3)
@@ -82,11 +119,11 @@ fn minute(mut p: Pet) {
         p.clean = within(p.clean - 7)
         p.fun = within(p.fun - 14)
         p.energy = within(p.energy - 8)
-        // Worn out, it falls asleep where it stands
+        // Worn out, she falls asleep where she stands
         if p.energy == 0 { p.asleep = 1 }
     }
     p.taps = p.taps / 2
-    if p.age < 2000000000 { p.age += 1 }
+    if p.age < OLDEST { p.age += 1 }
 }
 
 /// Time passing, whether the page was open or not.
@@ -95,11 +132,14 @@ pub fn tick(mut p: Pet, minutes: u32) {
     for _i in 0..n { minute(mut p) }
 }
 
-fn learn(mut p: Pet, before: i32) {
-    if before < TEACHES && p.xp < 1000000 { p.xp += CARE }
-}
-
 pub fn act(mut p: Pet, a: Act) -> Reaction {
+    if stage(p) == .Egg {
+        return match a {
+            // Keeping it warm brings the day nearer
+            .Tap => { p.age += 1; .Happy }
+            _ => .NoThanks,
+        }
+    }
     if p.asleep == 1 {
         return match a {
             .Sleep => wake(mut p),
@@ -109,14 +149,12 @@ pub fn act(mut p: Pet, a: Act) -> Reaction {
     match a {
         .Feed => {
             if p.food > 9000 { return .NoThanks }
-            learn(mut p, p.food)
             p.food = within(p.food + 3500)
             p.clean = within(p.clean - 500)
             .Happy
         }
         .Play => {
             if p.energy < 1500 { return .Tired }
-            learn(mut p, p.fun)
             p.fun = within(p.fun + 3000)
             p.energy = within(p.energy - 800)
             p.food = within(p.food - 400)
@@ -124,13 +162,11 @@ pub fn act(mut p: Pet, a: Act) -> Reaction {
         }
         .Wash => {
             if p.clean > 9000 { return .NoThanks }
-            learn(mut p, p.clean)
             p.clean = FULL
             .Happy
         }
         .Sleep => {
             if p.energy > 9000 { return .NoThanks }
-            learn(mut p, p.energy)
             p.asleep = 1
             .Happy
         }
@@ -155,7 +191,7 @@ fn wake(mut p: Pet) -> Reaction {
     .Happy
 }
 
-/// How it feels: its lowest need if that is low, else how well it is overall.
+/// How she feels: her lowest need if that is low, else how well she is overall.
 pub fn mood(p: Pet) -> Mood {
     if p.asleep == 1 { return .Asleep }
     let lowest = p.food

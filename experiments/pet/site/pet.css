@@ -79,7 +79,7 @@ h1 {
 #speech {
   display: grid;
   place-items: center;
-  min-height: 3.4rem;
+  min-height: 5.6rem;
   margin: 0;
   padding: 0.25rem 0.75rem;
   border-radius: 14px;
@@ -185,10 +185,6 @@ h2 {
   margin: 0;
   font-size: 1.25rem;
 }
-#count {
-  color: var(--muted);
-  font-weight: 400;
-}
 section p {
   margin: 0.25rem 0 0.75rem;
   color: var(--muted);
@@ -196,7 +192,7 @@ section p {
 #test-title {
   margin-bottom: 0.75rem;
 }
-#words {
+#stages {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -204,15 +200,24 @@ section p {
   padding: 0;
   list-style: none;
 }
-#words li {
+#stages li {
   padding: 0.25rem 0.75rem;
   border-radius: 14px;
   background: var(--panel);
   color: var(--muted);
 }
-#words li.is-known {
+#stages li.is-past {
+  background: #46705a;
+  color: var(--text);
+}
+#stages li[aria-current] {
   background: var(--leaf);
   color: var(--ink);
+  font-weight: 700;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 footer {
   margin-top: 3rem;

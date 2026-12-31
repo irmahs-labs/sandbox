@@ -1,10 +1,13 @@
-import { openBrain } from "./brain.js";
+import { openBrain, STAGES } from "./brain.js";
 import { openModel } from "./model.gen.js";
 import { openPixels } from "./pixels.js";
 import { chirp } from "./voice.js";
 
 const SAVE = "sandbox-pet";
 const MINUTE = 60_000;
+
+/** In minutes */
+const DAY = 1440;
 const REACT_CHECK_MS = 200;
 const TALK_MS = 9000;
 
@@ -22,6 +25,14 @@ const STATUS = {
   happy: "Very happy",
   hungry: "Hungry",
   tired: "Sleepy",
+};
+
+const STAGE = {
+  adult: "Grown-up",
+  egg: "Egg",
+  hatchling: "Hatchling",
+  little: "Little gecko",
+  young: "Young gecko",
 };
 
 const MOOD_ANIM = {
@@ -82,8 +93,8 @@ const store = () => {
   );
 };
 
-const hatch = () => {
-  brain.hatch(crypto.getRandomValues(new Uint32Array(1))[0]);
+const startOver = () => {
+  brain.lay(crypto.getRandomValues(new Uint32Array(1))[0]);
   savedAt = Date.now();
   store();
 };
@@ -101,7 +112,7 @@ const restore = () => {
     // Not something this page wrote: start with a new one
   }
 
-  hatch();
+  startOver();
 };
 
 /** Lives through the minutes since the last look, keeping the odd seconds */
@@ -123,34 +134,40 @@ const speak = (line, aloud) => {
   body.talk?.(line.length * 60);
 
   if (aloud && sound.checked) {
-    chirp(line);
+    chirp(line, brain.growth());
   }
 };
 
 /** `again` starts the pose over, for the same button pressed twice */
 const draw = (again = false) => {
   const mood = brain.mood();
+  const stage = brain.stage();
+  const calm = stage === "egg" ? "idle" : MOOD_ANIM[mood];
 
   body.show({
     again,
-    anim: reaction?.anim ?? MOOD_ANIM[mood],
+    anim: reaction?.anim ?? calm,
+    growth: brain.growth(),
     muddy: mood === "dirty",
     soapy: reaction?.act === "wash",
+    stage,
   });
 };
 
-const showWords = () => {
-  const words = brain.words();
-
-  find("count").textContent =
-    `${words.filter((w) => w.known).length} of ${words.length}`;
-
-  find("words").replaceChildren(
-    ...words.map((w) => {
+const showStages = (now) => {
+  find("stages").replaceChildren(
+    ...STAGES.map((stage) => {
       const item = document.createElement("li");
 
-      item.textContent = w.known ? `${w.own} = ${w.real}` : w.own;
-      item.classList.toggle("is-known", w.known);
+      item.textContent = STAGE[stage];
+      item.classList.toggle(
+        "is-past",
+        STAGES.indexOf(stage) < STAGES.indexOf(now)
+      );
+
+      if (stage === now) {
+        item.ariaCurrent = "step";
+      }
 
       return item;
     })
@@ -167,9 +184,15 @@ const ageOf = (days) => {
 
 const show = () => {
   const mood = brain.mood();
-  const days = Math.floor(brain.ageInMinutes() / 1440);
+  const days = Math.floor(brain.ageInMinutes() / DAY);
 
-  find("status").textContent = `${STATUS[mood]}, ${ageOf(days)}`;
+  const stage = brain.stage();
+
+  find("status").textContent =
+    stage === "egg"
+      ? "An egg! Pet it to keep it warm"
+      : `${STATUS[mood]}, ${ageOf(days)}`;
+  find("pet").ariaLabel = stage === "egg" ? "Pet the egg" : "Pet Tokkae";
   find("sleep").textContent = mood === "asleep" ? "Wake up" : "Sleep";
   document
     .querySelector(".screen")
@@ -184,14 +207,22 @@ const show = () => {
     bar.classList.toggle("is-low", level < LOW);
   }
 
-  showWords();
+  // An egg can only be petted
+  for (const button of document.querySelectorAll(".keys button")) {
+    button.disabled = stage === "egg";
+  }
+
+  find("grow").disabled = stage === "adult";
+  showStages(stage);
   draw();
 };
 
 const react = (act) => {
   catchUp();
 
+  const before = brain.stage();
   const { reaction: how, says } = brain.act(act);
+  const hasGrown = brain.stage() !== before;
 
   store();
   reaction = {
@@ -199,14 +230,26 @@ const react = (act) => {
     anim: how === "happy" ? ACT_ANIM[act] : REACTION_ANIM[how],
     until: Date.now() + REACT_MS,
   };
-  speak(says, true);
+  speak(hasGrown ? brain.announce() : says, true);
   show();
   draw(true);
 };
 
+/** Carries on to now; true if she has reached a new age, and said so */
 const live = () => {
+  const before = brain.stage();
+
   catchUp();
+
+  const hasGrown = brain.stage() !== before;
+
+  if (hasGrown) {
+    speak(brain.announce(), false);
+  }
+
   show();
+
+  return hasGrown;
 };
 
 for (const button of document.querySelectorAll("[data-act]")) {
@@ -215,10 +258,17 @@ for (const button of document.querySelectorAll("[data-act]")) {
 
 const skip = (minutes) => {
   catchUp();
-  brain.tick(minutes);
+
+  const before = brain.stage();
+
+  // The brain counts an absence as three days at most: go there in days
+  for (let left = minutes; left > 0; left -= DAY) {
+    brain.tick(Math.min(left, DAY));
+  }
+
   store();
   reaction = null;
-  speak(brain.say(), true);
+  speak(brain.stage() === before ? brain.say() : brain.announce(), true);
   show();
 };
 
@@ -226,17 +276,22 @@ for (const button of document.querySelectorAll("[data-skip]")) {
   button.addEventListener("click", () => skip(Number(button.dataset.skip)));
 }
 
+find("grow").addEventListener("click", () => {
+  catchUp();
+  skip(brain.minutesToNextStage());
+});
+
 find("again").addEventListener("click", () => {
   // oxlint-disable-next-line no-alert -- the browser's own question will do in a test
   if (confirm("Start over with a new Tokkae? This one will be gone.")) {
-    hatch();
+    startOver();
     reaction = null;
     speak(brain.say(), true);
     show();
   }
 });
 
-// Another tab looked after it: carry on from there
+// Another tab looked after her: carry on from there
 addEventListener("storage", (event) => {
   if (event.key === SAVE) {
     restore();
@@ -259,14 +314,16 @@ setInterval(() => {
 
 setInterval(() => {
   if (!document.hidden && !reaction) {
-    live();
-    speak(brain.say(), false);
+    if (!live()) {
+      speak(brain.say(), false);
+    }
+
     store();
   }
 }, TALK_MS);
 
 restore();
 
-live();
-
-speak(brain.say(), false);
+if (!live()) {
+  speak(brain.say(), false);
+}

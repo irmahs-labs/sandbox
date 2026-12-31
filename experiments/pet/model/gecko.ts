@@ -26,7 +26,7 @@ import type { Pose } from "./poses.ts";
  * pale belly and a tail that curls. It has no mouth.
  *
  * From src/lib/tokkae-3d/model.ts in irmahs-labs/landing-page, where she is
- * drawn. Only the mud is this pet's own.
+ * drawn. The mud, and how she grows, are this pet's own.
  */
 
 const HEAD = { round: 2.45, x: 1.1, y: 0.86, z: 0.92 };
@@ -136,6 +136,9 @@ const SPOTS: readonly (readonly [Vec, number])[] = [
   [[0.2, -0.2, -0.95], 0.1],
 ];
 
+const BUD = new Color("#f0efb4");
+const BLOSSOM = new Color("#fffaf0");
+
 /** Where mud sticks to her head, and how much */
 const MUD: readonly (readonly [Vec, number])[] = [
   [[0.75, 0.25, 0.65], 0.15],
@@ -241,14 +244,18 @@ const buildHead = (body: Group, skin: ReturnType<typeof skins>) => {
 
   // The romduol
   const flower = placeOn(skull, [0.52, 0.66, 0.6], -0.03);
-  flower.scale.setScalar(1.3);
+  const hinges: Group[] = [];
 
   for (let i = 0; i < 5; i += 1) {
     const turn = group(flower, 0, 0, 0);
     turn.rotation.z = (i / 5) * Math.PI * 2 + 0.3;
 
+    // Each opens from where it grows
+    const hinge = group(turn, 0, 0, 0);
+    hinges.push(hinge);
+
     const petal = add(
-      turn,
+      hinge,
       BALL,
       skin.petals,
       [0, 0.18, 0.045],
@@ -258,7 +265,27 @@ const buildHead = (body: Group, skin: ReturnType<typeof skins>) => {
     petal.rotation.x = 0.3;
   }
 
-  add(flower, BALL, skin.gold, [0, 0, 0.07], [0.095, 0.095, 0.07]);
+  const heart = add(
+    flower,
+    BALL,
+    skin.gold,
+    [0, 0, 0.07],
+    [0.095, 0.095, 0.07]
+  );
+
+  /** From a green bud, at 0, to the open romduol, at 1 */
+  const bloom = (open: number) => {
+    flower.scale.setScalar(1.25 + open * 0.05);
+    skin.petals.color.lerpColors(BUD, BLOSSOM, Math.min(1, open * 1.6));
+    heart.visible = open > 0.12;
+
+    for (const hinge of hinges) {
+      hinge.rotation.x = (1 - open) * 1.2;
+    }
+  };
+
+  // Where a bit of shell stays on her head
+  const crown = placeOn(skull, [-0.42, 0.9, 0.12], 0.16);
 
   const mud = MUD.map(([towards, size]) => {
     const place = placeOn(skull, towards, 0.005);
@@ -267,7 +294,7 @@ const buildHead = (body: Group, skin: ReturnType<typeof skins>) => {
     return place;
   });
 
-  return { head, mud, sides };
+  return { bloom, crown, head, mud, sides };
 };
 
 const skins = () => ({
@@ -289,9 +316,17 @@ const skins = () => ({
 export interface Gecko {
   /** Puts every part where the pose says, at a time (for the tail and blinks) */
   act: (pose: Pose, t: number) => void;
+  /** Where a bit of shell stays on her head */
+  crown: Object3D;
+  /** How far she has grown: 0 just hatched, 1 grown up */
+  grow: (growth: number) => void;
   mud: readonly Object3D[];
   root: Group;
+  tail: Object3D;
 }
+
+/** Her size for how far she has grown, next to a grown-up's */
+export const sizeAt = (growth: number) => 0.55 + growth * 0.45;
 
 export const buildGecko = (scene: Object3D): Gecko => {
   const skin = skins();
@@ -319,7 +354,7 @@ export const buildGecko = (scene: Object3D): Gecko => {
   add(body, rim, skin.gold, [0, 1.25, 0.5]).rotation.x = Math.PI / 2;
   add(body, BALL, skin.eyes, [0, 1.185, 0.59], [0.026, 0.034, 0.02]);
 
-  const { head, mud, sides } = buildHead(body, skin);
+  const { bloom, crown, head, mud, sides } = buildHead(body, skin);
   const bellyMud = group(body, 0, 0, 0);
   add(bellyMud, BALL, skin.mud, [-0.2, 0.75, 0.6], [0.13, 0.1, 0.05]);
   add(bellyMud, BALL, skin.mud, [0.18, 0.5, 0.6], [0.1, 0.12, 0.05]);
@@ -362,10 +397,13 @@ export const buildGecko = (scene: Object3D): Gecko => {
     }
   }
 
-  const curl = growTail(
-    body,
-    new InstancedMesh(new SphereGeometry(1, 18, 14), vinyl("#ffffff"), BEADS)
+  const tail = new InstancedMesh(
+    new SphereGeometry(1, 18, 14),
+    vinyl("#ffffff"),
+    BEADS
   );
+
+  const curl = growTail(body, tail);
 
   return {
     act: (pose, t) => {
@@ -393,8 +431,16 @@ export const buildGecko = (scene: Object3D): Gecko => {
 
       curl(t);
     },
+    crown,
+    grow: (growth) => {
+      root.scale.setScalar(sizeAt(growth));
+      // The younger, the bigger the head for the body
+      head.scale.setScalar(1.16 - growth * 0.16);
+      bloom(growth);
+    },
     mud: [...mud, bellyMud],
     root,
+    tail,
   };
 };
 

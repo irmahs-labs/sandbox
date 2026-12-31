@@ -11,9 +11,14 @@ export interface Look {
   /** Starts the pose over, for the same button pressed twice */
   again?: boolean;
   anim: Anim;
+  /** 0 just hatched, 1 grown up */
+  growth: number;
   muddy: boolean;
   soapy: boolean;
+  stage: Stage;
 }
+
+export type Stage = "egg" | "hatchling" | "little" | "young" | "adult";
 
 interface Prop {
   isShown: (look: Look, t: number) => boolean;
@@ -188,11 +193,16 @@ const bug = (scene: Object3D): Prop => {
 };
 
 export const buildProps = (scene: Object3D) => {
+  const all = group(scene, 0, 0, 0);
+
   const props = [hearts, bubbles, tears, zs, bang, bug].map((build) =>
-    build(scene)
+    build(all)
   );
 
-  return (look: Look, t: number) => {
+  return (look: Look, t: number, size: number) => {
+    // As small as she is
+    all.scale.setScalar(size);
+
     for (const { isShown, move, things } of props) {
       const visible = isShown(look, t);
 

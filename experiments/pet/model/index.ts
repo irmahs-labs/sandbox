@@ -1,15 +1,19 @@
 import { MathUtils, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 
-import { buildGecko } from "./gecko.ts";
+import { buildGecko, sizeAt } from "./gecko.ts";
 import { poseAt } from "./poses.ts";
 import type { Moving, Pose } from "./poses.ts";
 import { buildProps } from "./props.ts";
 import type { Look } from "./props.ts";
 import { buildPad, light } from "./room.ts";
+import { buildCap, buildCup, buildEgg } from "./shell.ts";
 
 /** How tall and wide a piece of her world the screen shows */
 const TALL = 4.45;
 const WIDE = 4.5;
+
+/** How near the camera comes to a hatchling: closer, but she still looks small */
+const NEAREST = 0.7;
 
 /** Where a pose is held for visitors who ask for less motion */
 const HELD_AT = 0.5;
@@ -17,6 +21,9 @@ const HELD_AT = 0.5;
 /** How fast she eases into a pose, and turns to the pointer */
 const EASE = 14;
 const GAZE = 5;
+
+/** How fast she grows into a new size, for the eye to follow */
+const GROWS = 2.5;
 
 const MOVING: readonly Moving[] = [
   "breath",
@@ -46,15 +53,41 @@ export const openModel = (canvas: HTMLCanvasElement, still: MediaQueryList) => {
   buildPad(scene);
 
   const gecko = buildGecko(scene);
+  const egg = buildEgg(scene);
+  // On her first day she still wears her shell
+  const shell = [buildCup(gecko.root), buildCap(gecko.crown)];
+  egg.scale.setScalar(sizeAt(0));
+
   const moveProps = buildProps(scene);
   const now: Pose = poseAt("idle", 0);
   const gaze = { x: 0, y: 0 };
   const pointer = { x: 0, y: 0 };
 
-  let look: Look = { anim: "idle", muddy: false, soapy: false };
+  let look: Look = {
+    anim: "idle",
+    growth: 0,
+    muddy: false,
+    soapy: false,
+    stage: "egg",
+  };
+
+  let growth: number | null = null;
+  let farthest = 0;
   let since = performance.now();
   let last = since;
   let talksUntil = 0;
+
+  /** The egg rocks now and then by itself, and more when it is petted */
+  const rock = (time: number, t: number) => {
+    const seconds = time / 1000;
+    let spell = seconds % 4 < 0.7 ? 0.4 : 0;
+
+    if (look.anim === "love") {
+      spell = Math.max(0, 1 - t / 2);
+    }
+
+    egg.rotation.z = still.matches ? 0 : Math.sin(seconds * 22) * spell * 0.13;
+  };
 
   const draw = (time: number) => {
     const isCalm = still.matches;
@@ -94,7 +127,31 @@ export const openModel = (canvas: HTMLCanvasElement, still: MediaQueryList) => {
       spot.visible = look.muddy;
     }
 
-    moveProps(look, t);
+    const isEgg = look.stage === "egg";
+
+    // The first look shows her as she is; from then on she grows in view
+    growth =
+      growth === null || isCalm
+        ? look.growth
+        : MathUtils.damp(growth, look.growth, GROWS, step);
+    gecko.grow(growth);
+
+    const near = MathUtils.lerp(NEAREST, 1, growth);
+    const far = farthest * near;
+    camera.position.set(0, 1.7 * near + far * 0.13, far);
+    camera.lookAt(0, 1.48 * near, 0);
+    gecko.root.visible = !isEgg;
+    egg.visible = isEgg;
+    rock(time, t);
+
+    for (const piece of shell) {
+      piece.visible = look.stage === "hatchling";
+    }
+
+    // There is no room for it in the shell
+    gecko.tail.visible = look.stage !== "hatchling";
+
+    moveProps(look, t, sizeAt(growth));
     renderer.render(scene, camera);
   };
 
@@ -110,9 +167,7 @@ export const openModel = (canvas: HTMLCanvasElement, still: MediaQueryList) => {
     camera.aspect = clientWidth / clientHeight;
 
     const tall = 2 * Math.tan((camera.fov * Math.PI) / 360);
-    const far = Math.max(TALL / tall, WIDE / (tall * camera.aspect));
-    camera.position.set(0, 1.7 + far * 0.13, far);
-    camera.lookAt(0, 1.48, 0);
+    farthest = Math.max(TALL / tall, WIDE / (tall * camera.aspect));
     camera.updateProjectionMatrix();
   };
 

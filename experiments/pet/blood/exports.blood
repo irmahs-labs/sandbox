@@ -34,8 +34,8 @@ fn reaction_of(n: u32) -> Option<Reaction> {
     }
 }
 
-@export("pet_hatch")
-pub fn pet_hatch(mut p: Pet, seed: u32) { p = hatch(seed) }
+@export("pet_lay")
+pub fn pet_lay(mut p: Pet, seed: u32) { p = lay(seed) }
 
 @export("pet_is_sound")
 pub fn pet_is_sound(p: Pet) -> u32 { if is_sound(p) { 1 } else { 0 } }
@@ -80,19 +80,26 @@ pub fn pet_answer(p: Pet, a: u32, r: u32, mut out: [u8]) -> u32 {
     write(answer(p, action, reaction), mut out)
 }
 
-@export("pet_known")
-pub fn pet_known(p: Pet) -> u32 { known(p) }
+@export("pet_announce")
+pub fn pet_announce(p: Pet, mut out: [u8]) -> u32 { write(announce(p), mut out) }
 
-@export("pet_word_count")
-pub fn pet_word_count() -> u32 { COUNT }
-
-/// One dictionary word: its own (0) or the real one (1).
-@export("pet_word")
-pub fn pet_word(i: u32, real: u32, mut out: [u8]) -> u32 {
-    if i >= COUNT { return 0 }
-    let word = WORDS[i.to_u64()]
-    write(if real == 1 { word.real } else { word.own }, mut out)
+/// The stage's number, in the order of `Stage`.
+@export("pet_stage")
+pub fn pet_stage(p: Pet) -> u32 {
+    match stage(p) {
+        .Egg => 0,
+        .Hatchling => 1,
+        .Little => 2,
+        .Young => 3,
+        .Adult => 4,
+    }
 }
+
+@export("pet_growth")
+pub fn pet_growth(p: Pet) -> u32 { growth(p) }
+
+@export("pet_until_next")
+pub fn pet_until_next(p: Pet) -> u32 { until_next(p) }
 
 /// Building a module needs an entry; the page never calls it.
 pub fn main() {}

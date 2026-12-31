@@ -1,9 +1,9 @@
 /**
  * The door to Tokkae's brain, pet.wasm, compiled from ../blood. The pet is
- * ten 32-bit numbers in the module's memory; text comes back through a small
+ * nine 32-bit numbers in the module's memory; text comes back through a small
  * buffer.
  */
-const NUMBERS = 10;
+const NUMBERS = 9;
 const TEXT_BYTES = 128;
 const ALIGN = 16;
 
@@ -12,7 +12,7 @@ const FOOD = 2;
 const ENERGY = 3;
 const FUN = 4;
 const CLEAN = 5;
-const AGE = 8;
+const AGE = 7;
 
 const FULL = 10_000;
 
@@ -20,6 +20,11 @@ const FULL = 10_000;
 export const ACTS = ["feed", "play", "wash", "sleep", "tap"];
 const REACTIONS = ["happy", "noThanks", "sleeping", "grumpy", "tired"];
 const MOODS = ["asleep", "hungry", "tired", "dirty", "bored", "happy", "fine"];
+
+export const STAGES = ["egg", "hatchling", "little", "young", "adult"];
+
+/** What `pet_growth` says of a grown-up */
+const GROWN = 1000;
 
 export const openBrain = async (url) => {
   const { instance } = await WebAssembly.instantiateStreaming(fetch(url));
@@ -40,8 +45,6 @@ export const openBrain = async (url) => {
   const read = (length) =>
     new TextDecoder().decode(new Uint8Array(blood.memory.buffer, text, length));
 
-  const word = (i, real) => read(blood.pet_word(i, real, text, TEXT_BYTES));
-
   return {
     act: (name) => {
       const action = ACTS.indexOf(name);
@@ -53,7 +56,11 @@ export const openBrain = async (url) => {
       };
     },
     ageInMinutes: () => numbers()[AGE],
-    hatch: (seed) => blood.pet_hatch(pet, seed),
+    announce: () => read(blood.pet_announce(pet, text, TEXT_BYTES)),
+    /** From 0, just hatched, to 1, grown up */
+    growth: () => blood.pet_growth(pet) / GROWN,
+    /** A new egg */
+    lay: (seed) => blood.pet_lay(pet, seed),
     /** Puts a saved pet back; false, changing nothing it can keep, if damaged */
     load: (saved) => {
       if (!Array.isArray(saved) || saved.length !== NUMBERS) {
@@ -77,16 +84,9 @@ export const openBrain = async (url) => {
       };
     },
     save: () => [...numbers()],
+    minutesToNextStage: () => blood.pet_until_next(pet),
     say: () => read(blood.pet_say(pet, text, TEXT_BYTES)),
+    stage: () => STAGES[blood.pet_stage(pet)],
     tick: (minutes) => blood.pet_tick(pet, minutes),
-    words: () => {
-      const known = blood.pet_known(pet);
-
-      return Array.from({ length: blood.pet_word_count() }, (_, i) => ({
-        known: i < known,
-        own: word(i, 0),
-        real: word(i, 1),
-      }));
-    },
   };
 };
