@@ -1,0 +1,167 @@
+/// Tokkae's brain: what it needs, how it feels, what it learns and what it
+/// says. No clock, no storage and no drawing: the page passes the minutes in
+/// and keeps the state (exports.blood is the door between the two).
+namespace pet
+
+/// A need that is fully met. Every need runs from 0 to this.
+pub const FULL: i32 = 10000
+/// Below this a need shows in its mood, and it says so.
+pub const LOW: i32 = 3500
+/// Care only teaches it something when the need had dropped below this.
+pub const TEACHES: i32 = 7000
+/// The longest absence that counts, three days: it is never too late.
+pub const LONGEST_AWAY: u32 = 4320
+/// Taps in a short while before it has had enough.
+pub const TICKLISH: u32 = 5
+/// What one useful piece of care is worth, and what a new word costs.
+pub const CARE: u32 = 10
+pub const WORD_COST: u32 = 20
+pub const VERSION: u32 = 1
+
+/// Everything there is to remember about it: ten 32-bit numbers in a row,
+/// which is also how the page saves it.
+@repr(C)
+@derive(Copy, Eq, Show)
+pub struct Pet {
+    version: u32
+    seed: u32
+    food: i32
+    energy: i32
+    fun: i32
+    clean: i32
+    asleep: u32
+    xp: u32
+    age: u32
+    taps: u32
+}
+
+@derive(Copy, Eq, Show)
+pub enum Act { Feed, Play, Wash, Sleep, Tap }
+
+@derive(Copy, Eq, Show)
+pub enum Reaction { Happy, NoThanks, Sleeping, Grumpy, Tired }
+
+@derive(Copy, Eq, Show)
+pub enum Mood { Asleep, Hungry, Tired, Dirty, Bored, Happy, Fine }
+
+pub fn hatch(seed: u32) -> Pet {
+    Pet {
+        version: VERSION,
+        seed,
+        food: 6000,
+        energy: 8000,
+        fun: 6000,
+        clean: 9000,
+        asleep: 0,
+        xp: 0,
+        age: 0,
+        taps: 0,
+    }
+}
+
+fn within(n: i32) -> i32 {
+    if n < 0 { 0 } else if n > FULL { FULL } else { n }
+}
+
+fn is_need(n: i32) -> bool { n >= 0 && n <= FULL }
+
+/// Whether a saved pet can be trusted: the browser's storage can hold anything.
+pub fn is_sound(p: Pet) -> bool {
+    p.version == VERSION && p.asleep <= 1 && p.xp <= 1000000 && p.age <= 2000000000
+        && is_need(p.food) && is_need(p.energy) && is_need(p.fun) && is_need(p.clean)
+}
+
+fn minute(mut p: Pet) {
+    if p.asleep == 1 {
+        p.food = within(p.food - 5)
+        p.clean = within(p.clean - 3)
+        p.energy = within(p.energy + 25)
+        if p.energy == FULL { p.asleep = 0 }
+    } else {
+        p.food = within(p.food - 10)
+        p.clean = within(p.clean - 7)
+        p.fun = within(p.fun - 14)
+        p.energy = within(p.energy - 8)
+        // Worn out, it falls asleep where it stands
+        if p.energy == 0 { p.asleep = 1 }
+    }
+    p.taps = p.taps / 2
+    if p.age < 2000000000 { p.age += 1 }
+}
+
+/// Time passing, whether the page was open or not.
+pub fn tick(mut p: Pet, minutes: u32) {
+    let n = if minutes > LONGEST_AWAY { LONGEST_AWAY } else { minutes }
+    for _i in 0..n { minute(mut p) }
+}
+
+fn learn(mut p: Pet, before: i32) {
+    if before < TEACHES && p.xp < 1000000 { p.xp += CARE }
+}
+
+pub fn act(mut p: Pet, a: Act) -> Reaction {
+    if p.asleep == 1 {
+        return match a {
+            .Sleep => wake(mut p),
+            _ => .Sleeping,
+        }
+    }
+    match a {
+        .Feed => {
+            if p.food > 9000 { return .NoThanks }
+            learn(mut p, p.food)
+            p.food = within(p.food + 3500)
+            p.clean = within(p.clean - 500)
+            .Happy
+        }
+        .Play => {
+            if p.energy < 1500 { return .Tired }
+            learn(mut p, p.fun)
+            p.fun = within(p.fun + 3000)
+            p.energy = within(p.energy - 800)
+            p.food = within(p.food - 400)
+            .Happy
+        }
+        .Wash => {
+            if p.clean > 9000 { return .NoThanks }
+            learn(mut p, p.clean)
+            p.clean = FULL
+            .Happy
+        }
+        .Sleep => {
+            if p.energy > 9000 { return .NoThanks }
+            learn(mut p, p.energy)
+            p.asleep = 1
+            .Happy
+        }
+        .Tap => {
+            p.taps = if p.taps < 100 { p.taps + 1 } else { p.taps }
+            if p.taps > TICKLISH {
+                p.fun = within(p.fun - 200)
+                return .Grumpy
+            }
+            p.fun = within(p.fun + 200)
+            .Happy
+        }
+    }
+}
+
+fn wake(mut p: Pet) -> Reaction {
+    p.asleep = 0
+    if p.energy < 4000 {
+        p.fun = within(p.fun - 1500)
+        return .Grumpy
+    }
+    .Happy
+}
+
+/// How it feels: its lowest need if that is low, else how well it is overall.
+pub fn mood(p: Pet) -> Mood {
+    if p.asleep == 1 { return .Asleep }
+    let lowest = p.food
+    let feeling: Mood = .Hungry
+    if p.energy < lowest { lowest = p.energy; feeling = .Tired }
+    if p.clean < lowest { lowest = p.clean; feeling = .Dirty }
+    if p.fun < lowest { lowest = p.fun; feeling = .Bored }
+    if lowest < LOW { feeling } else if lowest >= 6000 { .Happy } else { .Fine }
+}

@@ -1,0 +1,157 @@
+/// What it says. Like a Furby it starts out in its own language and swaps in
+/// real words, always in the same order, as it is looked after.
+namespace pet
+
+pub struct Word { own: str, real: str }
+
+/// Every word it can say, in the order it learns the real one.
+pub const WORDS: [Word; 24] = [
+    Word { own: "tok-kae", real: "hello" },
+    Word { own: "miko", real: "me" },
+    Word { own: "nyam", real: "food" },
+    Word { own: "yuyu", real: "you" },
+    Word { own: "luma", real: "love" },
+    Word { own: "bakka", real: "hungry" },
+    Word { own: "popo", real: "play" },
+    Word { own: "yippa", real: "happy" },
+    Word { own: "zuzu", real: "sleep" },
+    Word { own: "siya", real: "please" },
+    Word { own: "mumu", real: "tired" },
+    Word { own: "plup", real: "bath" },
+    Word { own: "pffa", real: "dirty" },
+    Word { own: "bof", real: "bored" },
+    Word { own: "kiki", real: "good" },
+    Word { own: "tata", real: "more" },
+    Word { own: "okun", real: "thank you" },
+    Word { own: "coqo", real: "friend" },
+    Word { own: "zizi", real: "bug" },
+    Word { own: "soli", real: "sun" },
+    Word { own: "luna", real: "moon" },
+    Word { own: "drip", real: "rain" },
+    Word { own: "tiki", real: "dance" },
+    Word { own: "nua", real: "dream" },
+]
+
+pub const COUNT: u32 = 24
+
+const HELLO: u32 = 0
+const ME: u32 = 1
+const FOOD: u32 = 2
+const YOU: u32 = 3
+const LOVE: u32 = 4
+const HUNGRY: u32 = 5
+const PLAY: u32 = 6
+const HAPPY: u32 = 7
+const SLEEP: u32 = 8
+const PLEASE: u32 = 9
+const TIRED: u32 = 10
+const BATH: u32 = 11
+const DIRTY: u32 = 12
+const BORED: u32 = 13
+const GOOD: u32 = 14
+const MORE: u32 = 15
+const THANKS: u32 = 16
+const FRIEND: u32 = 17
+const BUG: u32 = 18
+const SUN: u32 = 19
+const MOON: u32 = 20
+const RAIN: u32 = 21
+const DANCE: u32 = 22
+const DREAM: u32 = 23
+
+/// How many real words it knows so far.
+pub fn known(p: Pet) -> u32 {
+    let n = p.xp / WORD_COST
+    if n > COUNT { COUNT } else { n }
+}
+
+/// The next number from its own dice, so the same pet always says the same.
+@overflow(wrap)
+fn roll(mut p: Pet, sides: u32) -> u32 {
+    p.seed = p.seed * 1664525 + 1013904223
+    (p.seed >> 24) % sides
+}
+
+fn sentence(p: Pet, words: [u32], end: str) -> str {
+    let out = ""
+    let first = true
+    for w in words {
+        if !first { out.push(" ") }
+        first = false
+        let word = WORDS[w.to_u64()]
+        out.push(if w < known(p) { word.real } else { word.own })
+    }
+    out.push(end)
+    out
+}
+
+/// Something to say, to suit how it feels.
+pub fn say(mut p: Pet) -> str {
+    let feeling = mood(p)
+    let pick = roll(mut p, 4)
+    match feeling {
+        .Asleep => match pick {
+            0 => sentence(p, [DREAM, BUG], "... zzz"),
+            1 => sentence(p, [MOON], "... zzz"),
+            _ => "zzz...",
+        },
+        .Hungry => match pick {
+            0 => sentence(p, [ME, HUNGRY], "!"),
+            1 => sentence(p, [FOOD, PLEASE], "!"),
+            2 => sentence(p, [BUG, BUG, PLEASE], "?"),
+            _ => sentence(p, [HUNGRY, HUNGRY, HUNGRY], "..."),
+        },
+        .Tired => match pick {
+            0 => sentence(p, [ME, TIRED], "..."),
+            1 => sentence(p, [SLEEP, PLEASE], "..."),
+            2 => sentence(p, [MOON, SLEEP], "?"),
+            _ => sentence(p, [TIRED, TIRED], "..."),
+        },
+        .Dirty => match pick {
+            0 => sentence(p, [ME, DIRTY], "!"),
+            1 => sentence(p, [BATH, PLEASE], "!"),
+            2 => sentence(p, [RAIN, GOOD], "?"),
+            _ => sentence(p, [DIRTY, DIRTY], "..."),
+        },
+        .Bored => match pick {
+            0 => sentence(p, [ME, BORED], "..."),
+            1 => sentence(p, [YOU, PLAY, ME], "?"),
+            2 => sentence(p, [DANCE, PLEASE], "?"),
+            _ => sentence(p, [PLAY, PLAY], "!"),
+        },
+        .Happy => match pick {
+            0 => sentence(p, [ME, LOVE, YOU], "!"),
+            1 => sentence(p, [SUN, GOOD, ME, HAPPY], "!"),
+            2 => sentence(p, [YOU, GOOD, FRIEND], "!"),
+            _ => sentence(p, [ME, DANCE], "!"),
+        },
+        .Fine => match pick {
+            0 => sentence(p, [HELLO, YOU], "!"),
+            1 => sentence(p, [YOU, FRIEND], "?"),
+            2 => sentence(p, [ME, GOOD], "."),
+            _ => sentence(p, [HELLO, HELLO], "!"),
+        },
+    }
+}
+
+/// What it says right after you did something.
+pub fn answer(p: Pet, a: Act, r: Reaction) -> str {
+    match r {
+        .Sleeping => "zzz...",
+        .Grumpy => sentence(p, [BORED], "!!"),
+        .Tired => sentence(p, [ME, TIRED], "..."),
+        .NoThanks => match a {
+            .Feed => sentence(p, [FOOD, GOOD, THANKS], "."),
+            .Wash => sentence(p, [ME, GOOD], "!"),
+            .Sleep => sentence(p, [PLAY, MORE], "!"),
+            _ => sentence(p, [THANKS], "."),
+        },
+        .Happy => match a {
+            .Feed => sentence(p, [FOOD, GOOD], "!"),
+            .Play => sentence(p, [MORE, PLAY], "!"),
+            .Wash => sentence(p, [THANKS], "!"),
+            .Sleep => sentence(p, [SLEEP, GOOD], "..."),
+            .Tap => sentence(p, [LOVE, YOU], "!"),
+        },
+    }
+}

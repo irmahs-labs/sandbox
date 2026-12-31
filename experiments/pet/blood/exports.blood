@@ -1,0 +1,98 @@
+/// The functions the page calls. Numbers in, numbers out; text is written
+/// into a buffer the page lends, and its length returned.
+namespace pet
+
+fn write(text: str, mut out: [u8]) -> u32 {
+    let n: u64 = 0
+    // Every line is plain ASCII, so a short buffer never cuts a letter in two
+    while n < text.len() && n < out.len() {
+        out[n] = std.text.byte(text, n)
+        n += 1
+    }
+    n.to_u32()
+}
+
+fn act_of(n: u32) -> Option<Act> {
+    match n {
+        0 => .Some(.Feed),
+        1 => .Some(.Play),
+        2 => .Some(.Wash),
+        3 => .Some(.Sleep),
+        4 => .Some(.Tap),
+        _ => .None,
+    }
+}
+
+fn reaction_of(n: u32) -> Option<Reaction> {
+    match n {
+        0 => .Some(.Happy),
+        1 => .Some(.NoThanks),
+        2 => .Some(.Sleeping),
+        3 => .Some(.Grumpy),
+        4 => .Some(.Tired),
+        _ => .None,
+    }
+}
+
+@export("pet_hatch")
+pub fn pet_hatch(mut p: Pet, seed: u32) { p = hatch(seed) }
+
+@export("pet_is_sound")
+pub fn pet_is_sound(p: Pet) -> u32 { if is_sound(p) { 1 } else { 0 } }
+
+@export("pet_tick")
+pub fn pet_tick(mut p: Pet, minutes: u32) { tick(mut p, minutes) }
+
+/// The reaction's number, in the order of `Reaction`; 99 for no such action.
+@export("pet_act")
+pub fn pet_act(mut p: Pet, a: u32) -> u32 {
+    let .Some(action) = act_of(a) else { return 99 }
+    match act(mut p, action) {
+        .Happy => 0,
+        .NoThanks => 1,
+        .Sleeping => 2,
+        .Grumpy => 3,
+        .Tired => 4,
+    }
+}
+
+/// The mood's number, in the order of `Mood`.
+@export("pet_mood")
+pub fn pet_mood(p: Pet) -> u32 {
+    match mood(p) {
+        .Asleep => 0,
+        .Hungry => 1,
+        .Tired => 2,
+        .Dirty => 3,
+        .Bored => 4,
+        .Happy => 5,
+        .Fine => 6,
+    }
+}
+
+@export("pet_say")
+pub fn pet_say(mut p: Pet, mut out: [u8]) -> u32 { write(say(mut p), mut out) }
+
+@export("pet_answer")
+pub fn pet_answer(p: Pet, a: u32, r: u32, mut out: [u8]) -> u32 {
+    let .Some(action) = act_of(a) else { return 0 }
+    let .Some(reaction) = reaction_of(r) else { return 0 }
+    write(answer(p, action, reaction), mut out)
+}
+
+@export("pet_known")
+pub fn pet_known(p: Pet) -> u32 { known(p) }
+
+@export("pet_word_count")
+pub fn pet_word_count() -> u32 { COUNT }
+
+/// One dictionary word: its own (0) or the real one (1).
+@export("pet_word")
+pub fn pet_word(i: u32, real: u32, mut out: [u8]) -> u32 {
+    if i >= COUNT { return 0 }
+    let word = WORDS[i.to_u64()]
+    write(if real == 1 { word.real } else { word.own }, mut out)
+}
+
+/// Building a module needs an entry; the page never calls it.
+pub fn main() {}

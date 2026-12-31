@@ -1,0 +1,6 @@
+Package {
+    name: "pet"
+    version: "0.1.0"
+    entry: "pet.main"
+    ffi: Ffi { symbols: ["pet_*"] }
+}

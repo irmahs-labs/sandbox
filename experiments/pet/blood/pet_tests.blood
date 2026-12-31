@@ -1,0 +1,118 @@
+namespace pet
+
+test "a day alone leaves it hungry, not gone" {
+    let p = hatch(1)
+    tick(mut p, 1440)
+    assert is_sound(p)
+    assert p.food == 0
+}
+
+test "a very long absence counts as three days" {
+    let a = hatch(1)
+    let b = hatch(1)
+    tick(mut a, 4294967295)
+    tick(mut b, LONGEST_AWAY)
+    assert a == b
+}
+
+test "two short waits are the same as one long one" (seed: u64, mut t: std.Tape) {
+    let one = hatch(seed.to_u32())
+    let two = one
+    let x = t.pick(1000).to_u32()
+    let y = t.pick(1000).to_u32()
+    tick(mut one, x + y)
+    tick(mut two, x)
+    tick(mut two, y)
+    assert one == two
+}
+
+test "whatever happens to it, it stays sound" (seed: u64, mut t: std.Tape) {
+    let p = hatch(seed.to_u32())
+    for _i in 0..200u64 {
+        match t.pick(6) {
+            0 => { let _ = act(mut p, .Feed) }
+            1 => { let _ = act(mut p, .Play) }
+            2 => { let _ = act(mut p, .Wash) }
+            3 => { let _ = act(mut p, .Sleep) }
+            4 => { let _ = act(mut p, .Tap) }
+            _ => tick(mut p, t.pick(600).to_u32()),
+        }
+        assert is_sound(p)
+        assert say(mut p).len() > 0
+        assert say(mut p).len() <= 64
+    }
+}
+
+test "feeding fills it up, then it says no" {
+    let p = hatch(1)
+    assert act(mut p, .Feed) == .Happy
+    assert p.food == 9500
+    assert act(mut p, .Feed) == .NoThanks
+    assert p.food == 9500
+}
+
+test "too much tapping annoys it, and it forgets" {
+    let p = hatch(1)
+    for _i in 0..TICKLISH { assert act(mut p, .Tap) == .Happy }
+    assert act(mut p, .Tap) == .Grumpy
+    tick(mut p, 5)
+    assert act(mut p, .Tap) == .Happy
+}
+
+test "it sleeps until rested, and hates being woken early" {
+    let p = hatch(1)
+    p.energy = 1000
+    assert act(mut p, .Play) == .Tired
+    assert act(mut p, .Sleep) == .Happy
+    assert mood(p) == .Asleep
+    assert act(mut p, .Feed) == .Sleeping
+    let woken = p
+    assert act(mut woken, .Sleep) == .Grumpy
+    tick(mut p, 360)
+    assert p.asleep == 0
+    assert p.energy == FULL
+}
+
+test "worn out, it falls asleep by itself" {
+    let p = hatch(1)
+    p.energy = 8
+    tick(mut p, 1)
+    assert mood(p) == .Asleep
+}
+
+test "its lowest need shows" {
+    let p = hatch(1)
+    p.clean = 100
+    p.food = 200
+    assert mood(p) == .Dirty
+}
+
+test "care it needed teaches it words, spoiling it does not" {
+    let p = hatch(1)
+    p.food = 1000
+    let _ = act(mut p, .Feed)
+    let _ = act(mut p, .Feed)
+    assert known(p) == 1
+    p.food = 8000
+    let _ = act(mut p, .Feed)
+    assert p.xp == 20
+}
+
+test "it speaks its own language, then ours" {
+    let p = hatch(1)
+    assert answer(p, .Tap, .Happy) == "luma yuyu!"
+    p.xp = 80
+    assert answer(p, .Tap, .Happy) == "luma you!"
+    p.xp = 100000
+    assert known(p) == COUNT
+    assert answer(p, .Tap, .Happy) == "love you!"
+}
+
+test "damaged saves are refused" {
+    let p = hatch(1)
+    p.food = 10001
+    assert !is_sound(p)
+    p = hatch(1)
+    p.version = 2
+    assert !is_sound(p)
+}
