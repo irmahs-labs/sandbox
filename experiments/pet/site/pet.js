@@ -1,10 +1,11 @@
 import { openBrain } from "./brain.js";
-import { ANIMS, FRAMES, PALETTE } from "./sprites.js";
+import { openModel } from "./model.gen.js";
+import { openPixels } from "./pixels.js";
 import { chirp } from "./voice.js";
 
 const SAVE = "sandbox-pet";
 const MINUTE = 60_000;
-const FRAME_MS = 180;
+const REACT_CHECK_MS = 200;
 const TALK_MS = 9000;
 
 /** How long the reaction to a button lasts before its mood shows again */
@@ -48,38 +49,31 @@ const REACTION_ANIM = {
   tired: "sleepy",
 };
 
-// Drawn over it, in canvas pixels: mud while it's dirty, soap while it's washed
-const MUD = [
-  [8, 11],
-  [12, 13],
-  [10, 14],
-  [7, 6],
-  [13, 7],
-];
-
-const SOAP = [
-  [3, 5],
-  [18, 7],
-  [5, 12],
-  [16, 13],
-  [10, 1],
-  [2, 9],
-  [19, 3],
-];
-
 const find = (id) => document.querySelector(`#${id}`);
 
-const canvas = find("canvas");
-const pen = canvas.getContext("2d");
 const speech = find("speech");
 const sound = find("sound");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
+/** The 3D model, or the pixels where the browser has no WebGL */
+const openBody = () => {
+  try {
+    return openModel(find("canvas"), still);
+  } catch {
+    // A canvas that was asked for WebGL can't draw pixels: take a new one
+    const fresh = find("canvas").cloneNode();
+
+    find("canvas").replaceWith(fresh);
+
+    return openPixels(fresh, still);
+  }
+};
+
 const brain = await openBrain("./pet.wasm");
+const body = openBody();
 
 let savedAt = Date.now();
 let reaction = null;
-let frame = 0;
 
 const store = () => {
   localStorage.setItem(
@@ -126,42 +120,23 @@ const catchUp = () => {
 
 const speak = (line, aloud) => {
   speech.textContent = line;
+  body.talk?.(line.length * 60);
 
   if (aloud && sound.checked) {
     chirp(line);
   }
 };
 
-const dot = (x, y, color) => {
-  pen.fillStyle = color;
-  pen.fillRect(x, y, 1, 1);
-};
-
-const draw = () => {
+/** `again` starts the pose over, for the same button pressed twice */
+const draw = (again = false) => {
   const mood = brain.mood();
-  const name = reaction?.anim ?? MOOD_ANIM[mood];
-  const frames = ANIMS[name];
-  const rows = FRAMES[frames[still.matches ? 0 : frame % frames.length]];
 
-  pen.clearRect(0, 0, canvas.width, canvas.height);
-
-  for (const [y, row] of rows.entries()) {
-    for (const [x, key] of [...row].entries()) {
-      if (key !== ".") {
-        dot(x + 3, y + 1, PALETTE[key]);
-      }
-    }
-  }
-
-  if (reaction?.act === "wash") {
-    for (const [i, [x, y]] of SOAP.entries()) {
-      dot(x, y + ((frame + i) % 2), "#ffffff");
-    }
-  } else if (mood === "dirty") {
-    for (const [x, y] of MUD) {
-      dot(x, y, "#8a6a4a");
-    }
-  }
+  body.show({
+    again,
+    anim: reaction?.anim ?? MOOD_ANIM[mood],
+    muddy: mood === "dirty",
+    soapy: reaction?.act === "wash",
+  });
 };
 
 const showWords = () => {
@@ -224,9 +199,9 @@ const react = (act) => {
     anim: how === "happy" ? ACT_ANIM[act] : REACTION_ANIM[how],
     until: Date.now() + REACT_MS,
   };
-  frame = 0;
   speak(says, true);
   show();
+  draw(true);
 };
 
 const live = () => {
@@ -276,18 +251,11 @@ document.addEventListener("visibilitychange", () => {
 });
 
 setInterval(() => {
-  if (document.hidden) {
-    return;
-  }
-
   if (reaction && Date.now() > reaction.until) {
     reaction = null;
-    frame = 0;
+    draw();
   }
-
-  frame += 1;
-  draw();
-}, FRAME_MS);
+}, REACT_CHECK_MS);
 
 setInterval(() => {
   if (!document.hidden && !reaction) {
