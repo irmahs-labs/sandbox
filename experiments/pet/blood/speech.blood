@@ -1,0 +1,265 @@
+/// What she says. She talks from the day she hatches, in short words at
+/// first; the older she is the finer she puts it, until she is a grown-up
+/// gecko of good society.
+namespace pet
+
+/// The longest line, so that it fits her speech bubble.
+pub const LONGEST_LINE: u64 = 90
+
+/// The next number from her own dice, so the same pet always says the same.
+@overflow(wrap)
+fn roll(mut p: Pet, sides: u32) -> u32 {
+    p.seed = p.seed * 1664525 + 1013904223
+    (p.seed >> 24) % sides
+}
+
+fn egg_says(pick: u32) -> str {
+    match pick {
+        0 => "*wobble*",
+        1 => "*tap tap*",
+        _ => "*a tiny squeak*",
+    }
+}
+
+fn hatchling_says(feeling: Mood, pick: u32) -> str {
+    match feeling {
+        .Asleep => match pick { 0 => "Zzz...", 1 => "Mmm... bug...", _ => "Zzz... warm..." },
+        .Hungry => match pick { 0 => "Hungry!", 1 => "Bug? Bug!", _ => "Tummy empty!" },
+        .Tired => match pick { 0 => "Sleepy...", 1 => "Nap?", _ => "Eyes heavy..." },
+        .Dirty => match pick { 0 => "Icky!", 1 => "Bath?", _ => "Mud on me!" },
+        .Bored => match pick { 0 => "Play?", 1 => "Bored!", _ => "Again! Again!" },
+        .Happy => match pick { 0 => "Yay!", 1 => "Love you!", _ => "Happy happy!" },
+        .Fine => match pick { 0 => "Hi!", 1 => "What's that?", _ => "My shell!" },
+    }
+}
+
+fn little_says(feeling: Mood, pick: u32) -> str {
+    match feeling {
+        .Asleep => match pick {
+            0 => "Zzz... five more minutes...",
+            1 => "Zzz... I can fly...",
+            _ => "Zzz... so many bugs...",
+        },
+        .Hungry => match pick {
+            0 => "I'm hungry! Can I have a bug?",
+            1 => "My tummy is making noises.",
+            _ => "Is it snack time yet?",
+        },
+        .Tired => match pick {
+            0 => "I'm not sleepy! Okay, a little.",
+            1 => "Can you tuck me in?",
+            _ => "My legs are tired.",
+        },
+        .Dirty => match pick {
+            0 => "I found some mud! It found me too.",
+            1 => "Can I have a bath with bubbles?",
+            _ => "I'm all sticky.",
+        },
+        .Bored => match pick {
+            0 => "Will you play with me?",
+            1 => "I counted my toes. Twice.",
+            _ => "Let's do something fun!",
+        },
+        .Happy => match pick {
+            0 => "You're my best friend!",
+            1 => "This is the best day ever!",
+            _ => "Look how high I can jump!",
+        },
+        .Fine => match pick {
+            0 => "Hello! What are you doing?",
+            1 => "I like my lily pad.",
+            _ => "There's a bud on my head. Is it a flower?",
+        },
+    }
+}
+
+fn young_says(feeling: Mood, pick: u32) -> str {
+    match feeling {
+        .Asleep => match pick {
+            0 => "Zzz... no, I said the blue dress...",
+            1 => "Zzz... wake me when it's noon...",
+            _ => "Zzz... I was just resting my eyes...",
+        },
+        .Hungry => match pick {
+            0 => "I'm growing, you know. That takes a lot of bugs.",
+            1 => "Not to be dramatic, but I may faint without a snack.",
+            _ => "Could we eat soon? I've been patient for a whole hour.",
+        },
+        .Tired => match pick {
+            0 => "I stayed up far too late reading. It was worth it.",
+            1 => "I'd love to chat, but my eyes have other plans.",
+            _ => "An early night would do me good, I think.",
+        },
+        .Dirty => match pick {
+            0 => "I can't be seen like this. Somebody run me a bath!",
+            1 => "There is mud behind my ears, and I don't even have ears.",
+            _ => "I'd feel much more like myself after a good wash.",
+        },
+        .Bored => match pick {
+            0 => "Nothing ever happens on this lily pad.",
+            1 => "Shall we play something? I promise to let you win.",
+            _ => "I've been practising my dancing. Want to see?",
+        },
+        .Happy => match pick {
+            0 => "My flower is opening! Do you think it suits me?",
+            1 => "I hope every day turns out as nice as this one.",
+            _ => "You always know just how to cheer me up.",
+        },
+        .Fine => match pick {
+            0 => "One day I'd like to go to a real ball.",
+            1 => "I've started a diary. You're in it, mostly in a good way.",
+            _ => "Good to see you! I was just thinking about life.",
+        },
+    }
+}
+
+fn adult_says(feeling: Mood, pick: u32) -> str {
+    match feeling {
+        .Asleep => match pick {
+            0 => "Zzz... one more waltz, Your Grace...",
+            1 => "Zzz... the Duke may wait...",
+            _ => "Zzz... what a scandalous dream...",
+        },
+        .Hungry => match pick {
+            0 => "Dearest, I am positively famished. Pray, is there a beetle in the house?",
+            1 => "A lady does not beg. She does, however, gaze longingly at the pantry.",
+            _ => "It would be the scandal of the season were I to miss my supper.",
+        },
+        .Tired => match pick {
+            0 => "I have danced every dance, and must now retire to my chamber.",
+            1 => "Forgive me, dearest. Even the finest company cannot keep my eyes open.",
+            _ => "The hour grows late, and my lily pad calls to me most tenderly.",
+        },
+        .Dirty => match pick {
+            0 => "I cannot possibly receive callers in such a state. Draw me a bath at once!",
+            1 => "Mud, upon my person! Whatever will the ton say?",
+            _ => "One speck of dirt, dearest, and a reputation is quite undone.",
+        },
+        .Bored => match pick {
+            0 => "Not one caller all morning. I shall perish of tedium upon this very pad.",
+            1 => "Might I tempt you to a turn about the pond?",
+            _ => "My dance card is shockingly empty. Would you do me the honour?",
+        },
+        .Happy => match pick {
+            0 => "I must confess it, dearest: you have bewitched this gecko entirely.",
+            1 => "My flower is in full bloom, and so, I daresay, is my heart.",
+            _ => "Never has a season begun so splendidly, nor in such charming company.",
+        },
+        .Fine => match pick {
+            0 => "Good day, dearest. You find me in tolerable spirits.",
+            1 => "I hear the frogs across the pond are engaged. I am told it was quite sudden.",
+            _ => "Do sit with me. I have the most delicious gossip.",
+        },
+    }
+}
+
+/// Something to say, to suit how old she is and how she feels.
+pub fn say(mut p: Pet) -> str {
+    let feeling = mood(p)
+    let pick = roll(mut p, 3)
+    match stage(p) {
+        .Egg => egg_says(pick),
+        .Hatchling => hatchling_says(feeling, pick),
+        .Little => little_says(feeling, pick),
+        .Young => young_says(feeling, pick),
+        .Adult => adult_says(feeling, pick),
+    }
+}
+
+/// What she says the moment she has reached this age.
+pub fn announce(p: Pet) -> str {
+    match stage(p) {
+        .Egg => "*wobble*",
+        .Hatchling => "Hi! I'm Tokkae!",
+        .Little => "Look! I don't need my shell anymore!",
+        .Young => "I've grown again! And look, my flower is starting to open.",
+        .Adult => "Dearest, the day has come. Your gecko is out in society at last.",
+    }
+}
+
+fn hatchling_answers(a: Act, r: Reaction) -> str {
+    match r {
+        .Sleeping => "Zzz...",
+        .Grumpy => "No! Stop!",
+        .Tired => "Too sleepy...",
+        .NoThanks => match a { .Feed => "Tummy full!", .Wash => "All clean!", _ => "Not sleepy!" },
+        .Happy => match a {
+            .Feed => "Yum!",
+            .Play => "Wheee!",
+            .Wash => "Bubbles!",
+            .Sleep => "Night night...",
+            .Tap => "Hee hee!",
+        },
+    }
+}
+
+fn little_answers(a: Act, r: Reaction) -> str {
+    match r {
+        .Sleeping => "Zzz... not now...",
+        .Grumpy => "Hey! That's not nice!",
+        .Tired => "I'm too tired to play.",
+        .NoThanks => match a {
+            .Feed => "I'm full, thank you!",
+            .Wash => "But I'm already clean!",
+            _ => "It's not bedtime yet!",
+        },
+        .Happy => match a {
+            .Feed => "Yum! That was a crunchy one!",
+            .Play => "Again! Let's go again!",
+            .Wash => "I love bubbles!",
+            .Sleep => "Good night! Leave the moon on.",
+            .Tap => "That tickles!",
+        },
+    }
+}
+
+fn young_answers(a: Act, r: Reaction) -> str {
+    match r {
+        .Sleeping => "Zzz... whatever it is, tomorrow...",
+        .Grumpy => "Excuse me! I'd like a little space, please.",
+        .Tired => "I'd love to, but I can hardly stand up.",
+        .NoThanks => match a {
+            .Feed => "That's kind of you, but I couldn't eat another bite.",
+            .Wash => "Another bath? I'm already sparkling.",
+            _ => "Bed? But the evening has only just started!",
+        },
+        .Happy => match a {
+            .Feed => "Delicious! You really do have good taste in bugs.",
+            .Play => "That was fun! I'm getting rather good at this.",
+            .Wash => "Much better. I feel like a whole new gecko.",
+            .Sleep => "Good night. Don't read my diary.",
+            .Tap => "Aw. I'm very fond of you too, you know.",
+        },
+    }
+}
+
+fn adult_answers(a: Act, r: Reaction) -> str {
+    match r {
+        .Sleeping => "Zzz... I am not at home to callers...",
+        .Grumpy => "Unhand me! Such liberties, and without so much as a chaperone!",
+        .Tired => "Alas, my slippers are quite worn through. Another evening, perhaps.",
+        .NoThanks => match a {
+            .Feed => "You are too generous, but my corset will not hear of it.",
+            .Wash => "I assure you, dearest, I am already immaculate.",
+            _ => "Retire? At this hour? The orchestra has scarcely begun!",
+        },
+        .Happy => match a {
+            .Feed => "Exquisite! My compliments to the kitchen, and my condolences to the beetle.",
+            .Play => "What a triumph! They shall speak of that dance until spring.",
+            .Wash => "Divine. I am once more the diamond of the pond.",
+            .Sleep => "I bid you good night, dearest. Dream of me, if you must.",
+            .Tap => "Oh! Be still, my beating heart. Do go on.",
+        },
+    }
+}
+
+/// What she says right after you did something.
+pub fn answer(p: Pet, a: Act, r: Reaction) -> str {
+    match stage(p) {
+        .Egg => match r { .Happy => "*happy wobble*", _ => "..." },
+        .Hatchling => hatchling_answers(a, r),
+        .Little => little_answers(a, r),
+        .Young => young_answers(a, r),
+        .Adult => adult_answers(a, r),
+    }
+}

@@ -1,0 +1,165 @@
+namespace pet
+
+/// Just out of the egg
+fn hatched(seed: u32) -> Pet {
+    let p = lay(seed)
+    p.age = HATCHES
+    p
+}
+
+test "a day alone leaves her hungry, not gone" {
+    let p = hatched(1)
+    tick(mut p, 1440)
+    assert is_sound(p)
+    assert p.food == 0
+}
+
+test "a very long absence counts as three days" {
+    let a = hatched(1)
+    let b = hatched(1)
+    tick(mut a, 4294967295)
+    tick(mut b, LONGEST_AWAY)
+    assert a == b
+}
+
+test "two short waits are the same as one long one" (seed: u64, mut t: std.Tape) {
+    let one = lay(seed.to_u32())
+    let two = one
+    let x = t.pick(1000).to_u32()
+    let y = t.pick(1000).to_u32()
+    tick(mut one, x + y)
+    tick(mut two, x)
+    tick(mut two, y)
+    assert one == two
+}
+
+test "whatever happens to her, she stays sound" (seed: u64, mut t: std.Tape) {
+    let p = lay(seed.to_u32())
+    for _i in 0..200u64 {
+        match t.pick(6) {
+            0 => { let _ = act(mut p, .Feed) }
+            1 => { let _ = act(mut p, .Play) }
+            2 => { let _ = act(mut p, .Wash) }
+            3 => { let _ = act(mut p, .Sleep) }
+            4 => { let _ = act(mut p, .Tap) }
+            _ => tick(mut p, t.pick(900).to_u32()),
+        }
+        assert is_sound(p)
+        assert say(mut p).len() > 0
+        assert say(mut p).len() <= LONGEST_LINE
+    }
+}
+
+test "feeding fills her up, then she says no" {
+    let p = hatched(1)
+    assert act(mut p, .Feed) == .Happy
+    assert p.food == 9500
+    assert act(mut p, .Feed) == .NoThanks
+    assert p.food == 9500
+}
+
+test "too much tapping annoys her, and she forgets" {
+    let p = hatched(1)
+    for _i in 0..TICKLISH { assert act(mut p, .Tap) == .Happy }
+    assert act(mut p, .Tap) == .Grumpy
+    tick(mut p, 5)
+    assert act(mut p, .Tap) == .Happy
+}
+
+test "she sleeps until rested, and hates being woken early" {
+    let p = hatched(1)
+    p.energy = 1000
+    assert act(mut p, .Play) == .Tired
+    assert act(mut p, .Sleep) == .Happy
+    assert mood(p) == .Asleep
+    assert act(mut p, .Feed) == .Sleeping
+    let woken = p
+    assert act(mut woken, .Sleep) == .Grumpy
+    tick(mut p, 360)
+    assert p.asleep == 0
+    assert p.energy == FULL
+}
+
+test "worn out, she falls asleep by herself" {
+    let p = hatched(1)
+    p.energy = 8
+    tick(mut p, 1)
+    assert mood(p) == .Asleep
+}
+
+test "her lowest need shows" {
+    let p = hatched(1)
+    p.clean = 100
+    p.food = 200
+    assert mood(p) == .Dirty
+}
+
+test "an egg only needs time, and warmth brings it nearer" {
+    let p = lay(1)
+    assert stage(p) == .Egg
+    assert act(mut p, .Feed) == .NoThanks
+    assert act(mut p, .Tap) == .Happy
+    assert until_next(p) == HATCHES - 1
+    tick(mut p, HATCHES - 2)
+    assert stage(p) == .Egg
+    assert p.food == lay(1).food
+    tick(mut p, 1)
+    assert stage(p) == .Hatchling
+    assert growth(p) == 0
+}
+
+test "she grows up in a week, a little at a time" {
+    let p = hatched(1)
+    let before = growth(p)
+    let steps: u32 = 0
+    while stage(p) != .Adult {
+        tick(mut p, 60)
+        assert growth(p) >= before
+        before = growth(p)
+        steps += 1
+    }
+    assert steps == 168
+    assert growth(p) == GROWN
+    assert until_next(p) == 0
+}
+
+test "every age has its own way to put things" {
+    let p = hatched(1)
+    assert answer(p, .Feed, .Happy) == "Yum!"
+    p.age = LEAVES_SHELL
+    assert answer(p, .Feed, .Happy) == "Yum! That was a crunchy one!"
+    p.age = IS_ADULT
+    assert answer(p, .Tap, .Happy) == "Oh! Be still, my beating heart. Do go on."
+}
+
+test "every line fits her speech bubble" {
+    let acts: [Act; 5] = [.Feed, .Play, .Wash, .Sleep, .Tap]
+    let reactions: [Reaction; 5] = [.Happy, .NoThanks, .Sleeping, .Grumpy, .Tired]
+    let moods: [Mood; 7] = [.Asleep, .Hungry, .Tired, .Dirty, .Bored, .Happy, .Fine]
+    let ages: [u32; 5] = [0, HATCHES, LEAVES_SHELL, IS_YOUNG, IS_ADULT]
+    for age in ages {
+        let p = lay(1)
+        p.age = age
+        assert announce(p).len() <= LONGEST_LINE
+        for a in acts {
+            for r in reactions { assert answer(p, a, r).len() <= LONGEST_LINE }
+        }
+    }
+    for m in moods {
+        for pick in 0..3u32 {
+            assert hatchling_says(m, pick).len() <= LONGEST_LINE
+            assert little_says(m, pick).len() <= LONGEST_LINE
+            assert young_says(m, pick).len() <= LONGEST_LINE
+            assert adult_says(m, pick).len() <= LONGEST_LINE
+        }
+    }
+}
+
+test "damaged saves are refused" {
+    let p = hatched(1)
+    p.food = 10001
+    assert !is_sound(p)
+    p = hatched(1)
+    p.version = 1
+    assert !is_sound(p)
+}
