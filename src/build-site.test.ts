@@ -38,6 +38,13 @@ describe("buildSite", () => {
     expect(await built("index.html")).toContain("No experiments yet.");
   });
 
+  it("gives the site its tab icon", async () => {
+    await build();
+
+    expect(await built("index.html")).toContain('href="/favicon.svg"');
+    expect(await built("favicon.svg")).toContain("<svg");
+  });
+
   it("copies an experiment and lists it, with its text escaped", async () => {
     await add("pigeons", '{"title":"Pigeons <3","description":"A flock"}');
     await build();

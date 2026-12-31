@@ -18,6 +18,7 @@ export const homePage = (experiments: readonly Experiment[]) => `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Sandbox</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
 body { max-width: 40rem; margin: 0 auto; padding: 3rem 1.25rem; }
